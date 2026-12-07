@@ -1,0 +1,28 @@
+{
+  "name": "agent-skills-hub",
+  "version": "1.0.0",
+  "description": "Painel visual local (zero dependências) para visualizar, auditar, sincronizar e administrar Skills, Rules e Agents de IA.",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "ai-agents",
+    "skills",
+    "rules",
+    "claude-code",
+    "antigravity",
+    "codex",
+    "markdown",
+    "developer-tools"
+  ],
+  "bin": {
+    "agent-skills-hub": "./bin/cli.mjs"
+  },
+  "scripts": {
+    "start": "node ./bin/cli.mjs",
+    "serve": "node ./bin/cli.mjs --no-open",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

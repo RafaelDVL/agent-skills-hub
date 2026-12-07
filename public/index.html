@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('ash-color-scheme') ?? 'light dark';
+    } catch {}
+  </script>
+  <title>Agent Skills Hub</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+            <path d="M2 17l10 5 10-5"></path>
+            <path d="M2 12l10 5 10-5"></path>
+          </svg>
+        </span>
+        <div>
+          <h1 class="brand-title">Agent Skills Hub</h1>
+          <p class="brand-sub" id="projectMeta">Carregando projeto…</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="repo-picker">
+          <label for="projectSelect" class="sr-only">Projeto ativo</label>
+          <select id="projectSelect" class="select-input" title="Trocar projeto"></select>
+          <button type="button" id="btnManageProjects" class="btn btn-secondary">+ Projetos</button>
+        </div>
+
+        <button type="button" id="btnSync" class="btn btn-secondary" hidden title="Sincronizar .claude/skills → .agents/skills">
+          ↻ Sincronizar
+        </button>
+
+        <button type="button" id="btnCreate" class="btn btn-primary">+ Novo</button>
+
+        <button type="button" id="btnRefresh" class="btn btn-secondary" title="Reescanear skills e rules">
+          Atualizar
+        </button>
+
+        <button type="button" id="btnTheme" class="btn btn-icon-only" title="Alternar tema claro/escuro" aria-label="Alternar tema claro ou escuro">
+          <span class="theme-icon-dark" aria-hidden="true">☾</span>
+          <span class="theme-icon-light" aria-hidden="true">☀</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="kpi-grid" aria-label="Resumo e filtros por tipo">
+      <button type="button" class="kpi-card is-active" data-filter="all">
+        <span class="kpi-label">Tudo</span>
+        <strong class="kpi-value" id="kpiAll">0</strong>
+        <span class="kpi-hint">itens encontrados</span>
+      </button>
+
+      <button type="button" class="kpi-card kpi-skill" data-filter="skill">
+        <span class="kpi-label">Skills</span>
+        <strong class="kpi-value" id="kpiSkills">0</strong>
+        <span class="kpi-hint">SKILL.md unificadas</span>
+      </button>
+
+      <button type="button" class="kpi-card kpi-rule" data-filter="rule">
+        <span class="kpi-label">Rules</span>
+        <strong class="kpi-value" id="kpiRules">0</strong>
+        <span class="kpi-hint">regras sempre ativas</span>
+      </button>
+
+      <button type="button" class="kpi-card kpi-agent" data-filter="agent">
+        <span class="kpi-label">Agents</span>
+        <strong class="kpi-value" id="kpiAgents">0</strong>
+        <span class="kpi-hint">personas especialistas</span>
+      </button>
+
+      <button type="button" class="kpi-card" data-filter="root">
+        <span class="kpi-label">Raiz</span>
+        <strong class="kpi-value" id="kpiRoot">0</strong>
+        <span class="kpi-hint">AGENTS / CLAUDE / GEMINI</span>
+      </button>
+
+      <button type="button" class="kpi-card kpi-warn" data-filter="alerts">
+        <span class="kpi-label">Alertas</span>
+        <strong class="kpi-value" id="kpiAlerts">0</strong>
+        <span class="kpi-hint">YAML, sync ou legado</span>
+      </button>
+    </section>
+
+    <section class="toolbar" aria-label="Busca e visualização">
+      <div class="search-wrap">
+        <input
+          type="search"
+          id="searchInput"
+          class="text-input"
+          placeholder="Buscar por nome, descrição, gatilho, pasta ou frontmatter…"
+          autocomplete="off"
+        >
+      </div>
+
+      <div class="toolbar-right">
+        <label class="toggle-check">
+          <input type="checkbox" id="toggleGlobal">
+          <span>Incluir globais (~/)</span>
+        </label>
+
+        <label class="sr-only" for="ecoFilter">Ecossistema</label>
+        <select id="ecoFilter" class="select-input">
+          <option value="all">Todos os ecossistemas</option>
+          <option value="claude">.claude</option>
+          <option value="agents">.agents</option>
+          <option value="agent">.agent</option>
+          <option value="codex">.codex</option>
+          <option value="cursor">.cursor</option>
+          <option value="antigravity">antigravity</option>
+          <option value="root">Raiz</option>
+          <option value="global">Somente globais</option>
+        </select>
+
+        <div class="segmented" role="group" aria-label="Modo de visualização">
+          <button type="button" class="seg-btn is-active" data-view="cards">Cards</button>
+          <button type="button" class="seg-btn" data-view="list">Lista</button>
+        </div>
+
+        <label class="sr-only" for="sortSelect">Ordenar por</label>
+        <select id="sortSelect" class="select-input">
+          <option value="name">Nome (A–Z)</option>
+          <option value="recent">Editado recentemente</option>
+          <option value="alerts">Alertas primeiro</option>
+          <option value="size">Maior tamanho (~tokens)</option>
+        </select>
+      </div>
+    </section>
+
+    <section id="contentArea" class="content-area" aria-live="polite">
+      <div class="loading-state">Escaneando skills, rules e agents…</div>
+    </section>
+  </main>
+
+  <!-- Reader & Editor Modal -->
+  <dialog id="docDialog" class="modal modal-xl" aria-labelledby="docTitle" closedby="closerequest">
+    <div class="modal-box doc-modal-box">
+      <header class="modal-header doc-header">
+        <div class="doc-header-title">
+          <h1 id="docTitle" class="modal-title">Documento</h1>
+          <div id="docSubtitle" class="doc-subtitle"></div>
+        </div>
+        <div class="doc-header-actions">
+          <div class="segmented" role="group" aria-label="Modo de visualização do documento">
+            <button type="button" id="btnModeView" class="seg-btn is-active">Leitura</button>
+            <button type="button" id="btnModeEdit" class="seg-btn">Editar</button>
+          </div>
+          <button type="button" id="btnSaveDoc" class="btn btn-primary btn-sm" hidden>Salvar alterações</button>
+          <button type="button" id="btnDocVSCode" class="btn btn-secondary btn-sm">VS Code</button>
+          <button type="button" id="btnDocExplorer" class="btn btn-secondary btn-sm">Pasta</button>
+          <button type="button" id="btnDocDelete" class="btn btn-danger-ghost btn-sm">Apagar</button>
+          <button type="button" id="btnCloseDoc" class="btn btn-ghost btn-sm" aria-label="Fechar">✕</button>
+        </div>
+      </header>
+
+      <div id="docCopyTabs" class="doc-strip" hidden></div>
+      <div id="docAlerts" class="doc-alerts" hidden></div>
+      <div id="docMetaStrip" class="doc-meta-strip"></div>
+      <div id="docExtrasBar" class="doc-strip" hidden></div>
+
+      <div id="docViewPane" class="doc-view-pane">
+        <article id="docMarkdown" class="md-body"></article>
+      </div>
+
+      <div id="docEditPane" class="doc-edit-pane" hidden>
+        <div class="editor-col">
+          <label for="docTextarea" class="editor-label">Markdown (Ctrl+S para salvar)</label>
+          <textarea id="docTextarea" class="code-textarea" spellcheck="false"></textarea>
+        </div>
+        <div class="preview-col">
+          <div class="editor-label">Pré-visualização ao vivo</div>
+          <article id="docLivePreview" class="md-body preview-body"></article>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Create Skill / Rule / Agent Modal -->
+  <dialog id="createDialog" class="modal modal-wide" aria-labelledby="createTitle" closedby="closerequest">
+    <form class="modal-box" id="createForm">
+      <header class="modal-header">
+        <h1 id="createTitle" class="modal-title">Criar nova Skill, Rule ou Agent</h1>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnCloseCreate" aria-label="Fechar">✕</button>
+      </header>
+      <div class="modal-body">
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="createKind">Tipo</label>
+            <select id="createKind" class="select-input">
+              <option value="skill">Skill (pasta + SKILL.md)</option>
+              <option value="rule">Rule (.md em rules/)</option>
+              <option value="agent">Agent (.md em agents/)</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="createEco">Pasta de destino</label>
+            <select id="createEco" class="select-input"></select>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="createSlug">Slug (nome da pasta/arquivo)</label>
+          <input type="text" id="createSlug" class="text-input" placeholder="ex.: revisao-api-rest" required>
+        </div>
+
+        <div class="form-field" id="createDescField">
+          <label for="createDesc">Descrição (gatilhos de ativação no frontmatter YAML)</label>
+          <textarea id="createDesc" class="text-area-sm" rows="3" placeholder="Use sempre que for criar ou revisar endpoints REST..."></textarea>
+        </div>
+
+        <div class="form-field" id="createTriggerField" hidden>
+          <label for="createTrigger">Trigger da Rule (opcional)</label>
+          <select id="createTrigger" class="select-input">
+            <option value="">Sem frontmatter trigger</option>
+            <option value="always_on">always_on</option>
+            <option value="manual">manual</option>
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label for="createBody">Conteúdo inicial em Markdown (opcional)</label>
+          <textarea id="createBody" class="code-textarea-sm" rows="7" placeholder="# Título&#10;&#10;## Regras principais&#10;- ..."></textarea>
+        </div>
+      </div>
+      <footer class="modal-footer">
+        <button type="button" id="btnCancelCreate" class="btn btn-secondary">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Criar arquivo</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Delete Confirmation Modal -->
+  <dialog id="deleteDialog" class="modal" aria-labelledby="deleteTitle" closedby="closerequest">
+    <form method="dialog" class="modal-box">
+      <header class="modal-header">
+        <h1 id="deleteTitle" class="modal-title">Apagar</h1>
+      </header>
+      <div class="modal-body" id="deleteBody"></div>
+      <footer class="modal-footer">
+        <button type="submit" value="cancel" class="btn btn-secondary" autofocus>Cancelar</button>
+        <button type="submit" value="confirm" class="btn btn-danger" id="btnConfirmDelete">Apagar selecionadas</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Project Manager Modal -->
+  <dialog id="projectDialog" class="modal modal-wide" aria-labelledby="projectDialogTitle" closedby="any">
+    <div class="modal-box">
+      <header class="modal-header">
+        <h1 id="projectDialogTitle" class="modal-title">Projetos locais</h1>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnCloseProjectDialog" aria-label="Fechar">✕</button>
+      </header>
+      <div class="modal-body">
+        <form id="addProjectForm" class="add-repo-row">
+          <label for="newProjectPath" class="sr-only">Caminho da pasta do projeto</label>
+          <input
+            type="text"
+            id="newProjectPath"
+            class="text-input"
+            placeholder="Ex.: C:\dev\meu-projeto ou /home/usuario/meu-projeto"
+            required
+          >
+          <button type="submit" class="btn btn-primary">Adicionar</button>
+        </form>
+
+        <div class="repo-section">
+          <h2 class="section-mini-title">Salvos no painel</h2>
+          <div id="savedProjectsList" class="repo-list"></div>
+        </div>
+
+        <div class="repo-section">
+          <h2 class="section-mini-title">Descobertos na sua máquina</h2>
+          <div id="discoveredProjectsList" class="repo-list"></div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <div role="region" aria-label="Notificações" id="toastRegion" class="toast-region"></div>
+  <div id="srAnnouncements" class="sr-only" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
