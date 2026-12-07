@@ -149,3 +149,27 @@ test('HTTP server serves health and blocks mutating requests without security he
   });
   assert.equal(blocked.status, 403);
 });
+
+test('inspectWorkspace detects unified single-folder setup via .agents/skills.json', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ash-unified-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  fs.mkdirSync(path.join(root, '.claude', 'skills', 'clean-api'), { recursive: true });
+  fs.writeFileSync(
+    path.join(root, '.claude', 'skills', 'clean-api', 'SKILL.md'),
+    buildMarkdownWithFrontmatter({ name: 'clean-api', description: 'Unified skill test' }, '# Clean API\n'),
+    'utf8'
+  );
+  fs.mkdirSync(path.join(root, '.agents'), { recursive: true });
+  fs.writeFileSync(
+    path.join(root, '.agents', 'skills.json'),
+    JSON.stringify({ entries: [{ path: '.claude/skills' }] }, null, 2),
+    'utf8'
+  );
+
+  const ws = inspectWorkspace(root);
+  assert.equal(ws.unifiedViaManifest, true);
+  assert.equal(ws.canSync, false);
+  assert.equal(ws.summary.outOfSync, 0);
+  assert.equal(ws.items[0].syncStatus, 'unified');
+});

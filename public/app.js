@@ -299,15 +299,16 @@ function syncOrHealthBadge(item) {
     return '<span class="badge badge-warn">⚠ Falta espelho</span>';
   }
   if (item.syncStatus === 'legacy-only') return '<span class="badge badge-warn">Legado</span>';
+  if (item.syncStatus === 'unified') return '<span class="badge badge-safe">✓ Unificada</span>';
   if (item.syncStatus === 'synced') return '<span class="badge badge-safe">✓ Sincronizada</span>';
   return '';
 }
 
 function renderAll() {
   if (!state.data) return;
-  const { summary, projectPath, durationMs, canSync } = state.data;
-
-  els.projectMeta.textContent = `${projectPath || 'Somente escopo global'} · ${summary.total} itens · ${durationMs}ms`;
+  const { summary, projectPath, durationMs, canSync, unifiedViaManifest } = state.data;
+  const modeTag = unifiedViaManifest ? ' · pasta única (.agents/skills.json)' : '';
+  els.projectMeta.textContent = `${projectPath || 'Somente escopo global'}${modeTag} · ${summary.total} itens · ${durationMs}ms`;
 
   els.kpiAll.textContent = summary.total;
   els.kpiSkills.textContent = summary.skills;

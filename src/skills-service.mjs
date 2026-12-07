@@ -306,7 +306,22 @@ function scanRootInstruction(filePath, { ecosystem, scope, label }) {
   }
 }
 
-function mergeSkillCopies(rawCopies, { scope, hasPrimaryRoot, hasMirrorRoot }) {
+function readAgentsSkillsManifest(projectPath) {
+  const manifestPath = path.join(projectPath, '.agents', 'skills.json');
+  if (!fs.existsSync(manifestPath)) return null;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const entries = Array.isArray(parsed.entries) ? parsed.entries : [];
+    const paths = entries
+      .map((e) => (e && typeof e.path === 'string' ? e.path.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '') : null))
+      .filter(Boolean);
+    return { manifestPath, paths };
+  } catch {
+    return null;
+  }
+}
+
+function mergeSkillCopies(rawCopies, { scope, hasPrimaryRoot, hasMirrorRoot, unifiedRoots = new Set() }) {
   const bySlug = new Map();
   for (const copy of rawCopies) {
     if (!bySlug.has(copy.slug)) bySlug.set(copy.slug, []);
@@ -326,7 +341,9 @@ function mergeSkillCopies(rawCopies, { scope, hasPrimaryRoot, hasMirrorRoot }) {
     const combinedIssues = [...primary.issues];
     let syncStatus = 'standalone';
 
-    if (scope === 'project' && hasPrimaryRoot && hasMirrorRoot) {
+    if (scope === 'project' && unifiedRoots.has(primary.displayRoot)) {
+      syncStatus = 'unified';
+    } else if (scope === 'project' && hasPrimaryRoot && hasMirrorRoot) {
       if (claudeCopy && agentsCopy) {
         if (claudeCopy.hash === agentsCopy.hash) {
           syncStatus = 'synced';
@@ -421,12 +438,16 @@ export function inspectWorkspace(projectPath, { includeGlobal = false } = {}) {
   const items = [];
   let canSync = false;
   let hasSyncScript = false;
+  let unifiedViaManifest = false;
 
   if (resolved) {
     const hasClaudeSkills = fs.existsSync(path.join(resolved, '.claude', 'skills'));
     const hasAgentsSkills = fs.existsSync(path.join(resolved, '.agents', 'skills'));
+    const manifest = readAgentsSkillsManifest(resolved);
+    const unifiedRoots = new Set(manifest?.paths || []);
+    unifiedViaManifest = Boolean(manifest && manifest.paths.length > 0 && !hasAgentsSkills);
     hasSyncScript = fs.existsSync(path.join(resolved, 'tools', 'skills', 'sync-skills.mjs'));
-    canSync = hasSyncScript || (hasClaudeSkills && hasAgentsSkills);
+    canSync = !unifiedViaManifest && (hasSyncScript || (hasClaudeSkills && hasAgentsSkills));
 
     const projectSkillCopies = [];
     for (const root of PROJECT_SKILL_ROOTS) {
@@ -445,6 +466,7 @@ export function inspectWorkspace(projectPath, { includeGlobal = false } = {}) {
         scope: 'project',
         hasPrimaryRoot: hasClaudeSkills,
         hasMirrorRoot: hasAgentsSkills,
+        unifiedRoots,
       })
     );
 
@@ -544,6 +566,7 @@ export function inspectWorkspace(projectPath, { includeGlobal = false } = {}) {
     includeGlobal,
     canSync,
     hasSyncScript,
+    unifiedViaManifest,
     durationMs: Date.now() - startedAt,
     summary,
     items,
